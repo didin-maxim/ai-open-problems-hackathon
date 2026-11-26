@@ -214,7 +214,7 @@ const ALLOWED_LATIN = new Set([
   "width",
 ]);
 
-const STYLE_CHECK_PATH = /\.(title|summary|statement|perspective|aiNotes)$|\.review\.\d+$|\.progress\.\d+\.note$|\.comments\.\d+\.text$/;
+const STYLE_CHECK_PATH = /\.(title|summary|statement|perspective|aiNotes)$|\.review\.\d+$|\.solution\.note$|\.progress\.\d+\.note$|\.comments\.\d+\.text$/;
 const TEX_COMMAND_WORDS = /\b(?:le|ge|neq|to|infty|bmod|pmod|sqrt|log|liminf|limsup|lfloor|rfloor|lceil|rceil)\b/g;
 
 function fakeElement() {
@@ -352,6 +352,24 @@ function validateUrl(url, label) {
   }
 }
 
+function validateResult(result, label, required = false) {
+  if (required) {
+    for (const field of ["name", "state", "date", "sourceUrl", "note"]) {
+      if (typeof result?.[field] !== "string" || !result[field].trim()) {
+        errors.push(`${label}: отсутствует поле ${field}`);
+      }
+    }
+  }
+  if (result?.date !== undefined) {
+    const date = new Date(result.date);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(result.date) || !Number.isFinite(date.valueOf()) ||
+        date.toISOString().slice(0, 10) !== result.date) {
+      errors.push(`${label}: нужна календарная дата в формате ГГГГ-ММ-ДД`);
+    }
+  }
+  validateUrl(result?.sourceUrl, `${label}.sourceUrl`);
+}
+
 function validateTasks(tasks, statuses) {
   const ids = new Set();
   for (const task of tasks) {
@@ -372,6 +390,12 @@ function validateTasks(tasks, statuses) {
       errors.push(`${prefix}: задачи, предложенные ИИ, должны иметь метку "предложено ИИ"`);
     }
     validateUrl(task.sourceUrl, `${prefix}.sourceUrl`);
+    if (task.status === "solved" || task.solution !== undefined) {
+      validateResult(task.solution, `${prefix}.solution`, true);
+    }
+    if (Array.isArray(task.progress)) {
+      task.progress.forEach((item, index) => validateResult(item, `${prefix}.progress.${index}`));
+    }
     visitStrings(task, (text, label) => validateText(text, `${prefix}.${label}`));
   }
 }
